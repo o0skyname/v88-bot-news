@@ -1946,7 +1946,7 @@ RSS2JSON_COUNT    = int(os.environ.get("RSS2JSON_COUNT", "50"))
 # cham tin AI binh thuong — xem [AUTO RSS GATE] trong main loop.
 # CHI ap dung khi IS_CLOUD; PC giu nguyen quet moi vong lap (~30s).
 # Co the chinh qua env var RSS_SCAN_INTERVAL_CLOUD_S.
-RSS_SCAN_INTERVAL_CLOUD_S = int(os.environ.get("RSS_SCAN_INTERVAL_CLOUD_S", "1800"))
+RSS_SCAN_INTERVAL_CLOUD_S = int(os.environ.get("RSS_SCAN_INTERVAL_CLOUD_S", "900"))
 
 # [AN TOAN TPM v4] gpt-oss-120b: TPM=8000/key x 8 keys = 64000 TPM tong.
 # Soft budget = 75% x 64000 = 48000 -- buffer an toan tranh hit tran.
