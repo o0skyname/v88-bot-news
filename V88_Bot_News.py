@@ -1700,6 +1700,16 @@ IS_PYTHONANYWHERE = (BOT_ENV == "PYTHONANYWHERE")
 IS_ALWAYSDATA     = (BOT_ENV == "ALWAYSDATA")   # legacy
 IS_CLOUD          = IS_RENDER or IS_PYTHONANYWHERE or IS_ALWAYSDATA
 
+# [GOOGLE APPS SCRIPT PROXY - CLOUD ONLY] Uu tien cao nhat cho Google News.
+# Script chay tren Google server -> Google khong block chinh no -> data real-time.
+# Deploy tai script.google.com -> Web app -> Anyone -> lay URL dang:
+#   https://script.google.com/macros/s/<ID>/exec
+# Dat env var GOOGLE_SCRIPT_RSS_URL tren alwaysdata.
+# Neu chua set -> fallback xuong feed2json/rss2json nhu cu.
+GOOGLE_SCRIPT_RSS_URL = os.environ.get("GOOGLE_SCRIPT_RSS_URL", "").strip()
+if IS_CLOUD and GOOGLE_SCRIPT_RSS_URL:
+    print(f"[CONFIG] GOOGLE_SCRIPT_RSS_URL = {GOOGLE_SCRIPT_RSS_URL[:60]}... (Google Script proxy bat)")
+
 # [GEMINI PROXY - CLOUD ONLY] Proxy de tranh loi geo-block khi goi Gemini API
 # tu server cloud (400 FAILED_PRECONDITION "User location is not supported").
 # Chi ap dung cho IS_CLOUD; PC goi thang Gemini API binh thuong.
@@ -1928,15 +1938,6 @@ RSS2JSON_API_BASE = os.environ.get("RSS2JSON_API_BASE",
                                     "https://www.toptal.com/developers/feed2json/convert").strip()
 RSS2JSON_COUNT    = int(os.environ.get("RSS2JSON_COUNT", "50"))
 
-# [GOOGLE APPS SCRIPT PROXY - CLOUD ONLY] Uu tien cao nhat cho Google News.
-# Script chay tren Google server -> Google khong block chinh no -> data real-time.
-# Deploy tai script.google.com -> Web app -> Anyone -> lay URL dang:
-#   https://script.google.com/macros/s/<ID>/exec
-# Dat env var GOOGLE_SCRIPT_RSS_URL tren alwaysdata.
-# Neu chua set -> fallback xuong feed2json/rss2json nhu cu.
-GOOGLE_SCRIPT_RSS_URL = os.environ.get("GOOGLE_SCRIPT_RSS_URL", "").strip()
-if IS_CLOUD and GOOGLE_SCRIPT_RSS_URL:
-    print(f"[CONFIG] GOOGLE_SCRIPT_RSS_URL = {GOOGLE_SCRIPT_RSS_URL[:60]}... (Google Script proxy bat)")
 
 # [CLOUD-ONLY] Khoang cach TOI THIEU giua 2 lan quet RSS THAT SU (network call).
 # Truoc day: RSS duoc quet MOI vong lap (~30s) -> qua nhieu request -> 503.
