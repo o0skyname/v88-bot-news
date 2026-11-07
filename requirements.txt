@@ -1,0 +1,17 @@
+# Core
+google-genai
+requests
+feedparser
+
+# Parsing
+beautifulsoup4
+trafilatura
+dateparser
+pytz
+
+# Utils
+python-dotenv
+urllib3
+
+# AI search
+openai

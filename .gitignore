@@ -1,0 +1,20 @@
+# Env & secrets
+.env
+*.env
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Data files (synced via GitLab, không cần trong code repo)
+*.json
+*.csv
+
+# PC-only / local files
+V88_Dashboard_GUI.py
+claude.md
+
+# Logs
+*.log
