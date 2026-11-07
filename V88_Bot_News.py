@@ -10057,7 +10057,7 @@ if _platform.system() == "Windows":
 # ============================================================
 
 # _PC_ALIVE_THRESHOLD da xoa: khong dung timestamp nua, chi check file ton tai hay khong
-CLOUD_IDLE_SLEEP   = 120  # Idle du lau de khong bi loop lien tuc khi PC dang chay on dinh
+CLOUD_IDLE_SLEEP   = 30   # Idle du lau de khong bi loop lien tuc khi PC dang chay on dinh
 
 def check_pc_alive_from_gitlab() -> bool:
     """
