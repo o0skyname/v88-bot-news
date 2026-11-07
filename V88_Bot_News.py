@@ -2969,32 +2969,19 @@ def _disable_grounding_temporarily(reason: str, seconds: float = 120.0):
 def _build_genai_client(api_key: str):
     """
     Tao google-genai Client voi API key cu the.
-    Dung SDK chinh thuc thay vi v1beta REST URL truc tiep.
-    [CLOUD] Neu IS_CLOUD: route qua proxy de tranh loi 400
-    FAILED_PRECONDITION "User location is not supported".
-
-    Thu tu uu tien proxy tren cloud:
-      1. GEMINI_PROXY_URL tuong minh (env var, default=Cloudflare Worker)
-      2. GOOGLE_SCRIPT_RSS_URL (cung script voi RSS, neu script da ho tro
-         Gemini proxy qua e.pathInfo — xem Google Apps Script template)
-      3. Khong proxy (chi dung cho PC)
-
-    [QUAN TRONG - trailing slash]
-    SDK noi base_url + path bang urllib.parse.urljoin(), nen base_url PHAI
-    ket thuc "/" de path khong bi cat mat:
-      - Cloudflare Worker : ".../workers.dev/"  (da co /) -> giu nguyen
-      - Google Script URL : ".../exec"           (chua co /) -> them "/"
-        SDK goi: .../exec/v1beta/models/gemini-3.8-flash:generateContent
-        Script nhan: e.pathInfo = "v1beta/models/..."
+    [CLOUD] Neu co GEMINI_PROXY_URL (Cloudflare Worker): dung base_url cua SDK.
+    [CLOUD] Neu chi co GOOGLE_SCRIPT_RSS_URL: KHONG dung base_url vi GAS khong
+            ho tro sub-path /exec/v1beta/... -> redirect ve login page (401 HTML).
+            Thay vao do, dung _genai_generate_via_gas() goi truc tiep qua requests.
     """
-    if IS_CLOUD:
-        _proxy = GEMINI_PROXY_URL or GOOGLE_SCRIPT_RSS_URL
-        if _proxy:
-            _base = _proxy.rstrip("/") + "/"   # dam bao trailing slash
-            return _genai.Client(
-                api_key=api_key,
-                http_options={"base_url": _base},
-            )
+    if IS_CLOUD and GEMINI_PROXY_URL:
+        # Cloudflare Worker hoac proxy ho tro arbitrary path -> dung SDK base_url
+        _base = GEMINI_PROXY_URL.rstrip("/") + "/"
+        return _genai.Client(
+            api_key=api_key,
+            http_options={"base_url": _base},
+        )
+    # PC hoac cloud khong co proxy tuong minh -> goi Gemini API truc tiep
     return _genai.Client(api_key=api_key)
 
 
@@ -8688,11 +8675,21 @@ def call_gemini_priority(title, content, fetch_mode, db=None, current_timestamp=
                 or "location is not supported for the api" in _err_str
             )
             if _is_location_blocked:
-                _gemini_location_block_until = time.time() + GEMINI_LOCATION_BLOCK_S
+                # [PROXY-AWARE] Neu co proxy (CF Worker), location block la bat thuong.
+                # Proxy co IP US -> Google khong nen block. Co the proxy gap su co tam thoi.
+                # -> Khong set global block; refund RPD + xoay key tiep theo.
+                _has_proxy = bool(GEMINI_PROXY_URL) and IS_CLOUD
                 try:
                     active_mgr.limiters[key_idx].refund_rpd()
                 except Exception:
                     pass
+                if _has_proxy:
+                    print(f"[SDK] LOCATION BLOCK K{key_idx+1} qua proxy — co the proxy gap su co tam thoi. "
+                          f"Khong set global block; xoay sang key tiep theo.")
+                    _interruptible_sleep(3)
+                    continue
+                # Khong co proxy: set global cooldown nhu cu
+                _gemini_location_block_until = time.time() + GEMINI_LOCATION_BLOCK_S
                 print(f"[SDK] LOCATION BLOCKED K{key_idx+1}: Gemini chan server nay "
                       f"(400 FAILED_PRECONDITION) — thoat ngay, cooldown {GEMINI_LOCATION_BLOCK_S}s, "
                       f"router se dung Groq/fallback.")
