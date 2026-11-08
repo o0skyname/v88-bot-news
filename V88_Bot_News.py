@@ -2097,6 +2097,7 @@ def _interruptible_sleep(seconds: float, chunk: float = 1.0):
 # FETCH_TIMEOUT     : timeout moi request (giay)
 # ============================================================
 MAX_CONTENT_CHARS = 15000  # [V6 FIX] Tang len 15000: tin thuong 8k-15k chars, luu vo tu khong can compress
+CLOUD_CONTENT_MAX_CHARS = int(os.environ.get("CLOUD_CONTENT_MAX_CHARS", "500"))  # [RENDER] Truncate content sau AI cham: chi luu 500 chars tom tat ngan de tiet kiem bang thong GitLab
 MAX_RETRY_FETCH   = 2
 FETCH_TIMEOUT     = 15
 
@@ -12352,7 +12353,15 @@ def main():
                                 print(f"[TIMEOUT-SKIP] Tong thoi gian {_total_elapsed:.0f}s > "
                                       f"{AI_WORK_TIMEOUT}s nhung DA CO ket qua compress — bo qua timeout: {title[:50]}")
 
-                        update_dict['full_content'] = final_content
+                        # [CLOUD BANDWIDTH SAVE] Tren Render: chi luu tom tat ngan
+                        # (toi da CLOUD_CONTENT_MAX_CHARS) thay vi full content de
+                        # tiet kiem bang thong GitLab upload. PC luu full content.
+                        if IS_CLOUD and final_content and len(final_content) > CLOUD_CONTENT_MAX_CHARS:
+                            _saved = final_content[:CLOUD_CONTENT_MAX_CHARS].rsplit(' ', 1)[0] + '...'
+                            print(f"[CLOUD-SAVE] Truncate content: {len(final_content)} -> {len(_saved)} chars (max={CLOUD_CONTENT_MAX_CHARS})")
+                            update_dict['full_content'] = _saved
+                        else:
+                            update_dict['full_content'] = final_content
                     else:
                         # grounded_content rong: AI khong tim thay bai hoac title_only
                         # full_content de trong — khong ghi de placeholder title cu
