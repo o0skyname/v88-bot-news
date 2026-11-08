@@ -293,6 +293,42 @@ def _is_ai_quiet_hours_now() -> bool:
     return now_hour >= start or now_hour < end
 
 
+def _is_market_weekend() -> bool:
+    """
+    [WEEKEND CHECK] True neu hien tai dang trong cuoi tuan thi truong dong cua.
+    Thi truong vang (XAU/USD) dong cua tu:
+      - 22:00 UTC Thu 6 (~ 05:00 VN Thu 7) den 22:00 UTC CN (~ 05:00 VN Thu 2)
+    
+    Logic don gian: dung gio London (Europe/London) — weekday() >= 5 la T7/CN.
+    Gio dong/mo chinh xac:
+      - T7: dong ca ngay
+      - CN: dong ca ngay  
+      - Thu 6 sau 22:00 UTC: dong (nhung cho don gian, coi T7+CN la weekend)
+    
+    Ap dung cho CA PC lAN RENDER — bot tam dung RSS + AI cham diem cuoi tuan.
+    """
+    try:
+        import pytz as _pytz
+        _tz_lon = _pytz.timezone('Europe/London')
+        _now_lon = datetime.now(_tz_lon)
+        return _now_lon.weekday() >= 5  # 5=Thu7, 6=ChuNhat
+    except Exception:
+        # Fallback: dung UTC
+        from datetime import timezone as _tz
+        _now_utc = datetime.now(tz=_tz.utc)
+        return _now_utc.weekday() >= 5
+
+
+def _is_bot_paused() -> bool:
+    """
+    True neu bot dang trong trang thai PAUSE (tam ngung TOAN BO: ca RSS lAN AI).
+    Hien tai pause khi:
+      1. Quiet hours (02:00-07:00 VN mac dinh) — tam dung dem
+      2. Cuoi tuan (T7/CN theo gio London) — thi truong dong cua
+    """
+    return _is_ai_quiet_hours_now() or _is_market_weekend()
+
+
 # [CACHE] _session_cutoff_utc() cache 1 giay: tranh goi datetime.now() lien tuc
 # trong SCAN loop (3-4 lan/vong). Gia tri thay doi khi chuyen phien (moi 5-9 gio 1 lan)
 # nen cache 1s hoan toan du chinh xac ma giam sys call khong can thiet.
@@ -11374,10 +11410,14 @@ def main():
             # platform nao). Tin phat sinh trong khung nay (neu co) se duoc
             # quet BU ngay khi het gio quiet, khong bi mat — chi la khong quet
             # SOM hon luc do cung khong co gia tri gi (AI dang tam dung cham).
-            if _is_ai_quiet_hours_now():
-                print(f"[RSS] Dang trong khung QUIET HOURS "
-                      f"({AI_QUIET_START_HOUR_VN:02d}:00-{AI_QUIET_END_HOUR_VN:02d}:00 VN) "
-                      f"— tam dung quet RSS (AI cung dang tam dung cham diem).")
+            if _is_bot_paused():
+                _pause_reason = (
+                    f"WEEKEND ({datetime.now(tz=_VN_TZ).strftime('%A')}) — thi truong dong cua"
+                    if _is_market_weekend()
+                    else f"QUIET HOURS ({AI_QUIET_START_HOUR_VN:02d}:00-{AI_QUIET_END_HOUR_VN:02d}:00 VN)"
+                )
+                print(f"[RSS] Dang trong khung {_pause_reason} "
+                      f"— tam dung quet RSS va AI cham diem.")
                 RSS_SOURCES = []
 
             # ── [AUTO RSS GATE - CLOUD ONLY] ──────────────────────────────
@@ -11996,15 +12036,21 @@ def main():
         # truoc doan nay trong cung vong lap) KHONG bi anh huong, tin moi
         # van duoc ghi nhan vao DB o dang WAITING/title_only binh thuong,
         # se duoc cham BU ngay khi het gio quiet (khong bi mat tin).
-        _in_quiet_hours = _is_ai_quiet_hours_now()
-        if _in_quiet_hours:
-            _now_vn_str = datetime.now(tz=_VN_TZ).strftime("%H:%M")
-            print(f"[QUIET-HOURS] {_now_vn_str} VN dang trong khung tam dung "
-                  f"({AI_QUIET_START_HOUR_VN:02d}:00-{AI_QUIET_END_HOUR_VN:02d}:00 VN) — "
-                  f"bo qua goi AI cham diem ({len(_active_queue)} tin dang cho, RSS van quet binh thuong).")
-            set_task(f"QUIET HOURS ({AI_QUIET_START_HOUR_VN:02d}:00-{AI_QUIET_END_HOUR_VN:02d}:00 VN) "
-                     f"— {len(_active_queue)} tin cho, tam dung cham AI")
+        _in_quiet_hours  = _is_ai_quiet_hours_now()
+        _in_weekend      = _is_market_weekend()
+        _in_pause        = _in_quiet_hours or _in_weekend
+        if _in_pause:
+            _now_vn_str  = datetime.now(tz=_VN_TZ).strftime("%H:%M")
+            _pause_label = (
+                f"WEEKEND ({datetime.now(tz=_VN_TZ).strftime('%A')}) — thi truong dong cua"
+                if _in_weekend
+                else f"QUIET HOURS ({AI_QUIET_START_HOUR_VN:02d}:00-{AI_QUIET_END_HOUR_VN:02d}:00 VN)"
+            )
+            print(f"[PAUSE] {_now_vn_str} VN | {_pause_label} "
+                  f"— tam dung AI cham diem ({len(_active_queue)} tin dang cho).")
+            set_task(f"PAUSE: {_pause_label} — {len(_active_queue)} tin cho")
             batch_size = 0
+        _in_quiet_hours = _in_pause  # Alias cho cac check phia duoi (giu tuong thich)
 
         if _processing_perm_error:
             set_task(f"RETRY PERM_ERROR {min(batch_size, slots_available)}/{len(_perm_error_queue)} | slots={slots_available}")
@@ -12587,11 +12633,11 @@ def main():
         except Exception:
             pass
 
-        # ── [SLEEP] Ngu 30s giua cac vong quet ────────────────────────────────
-        # [M5-LOCK DA XOA] Khong con SMART SLEEP phuc tap theo M5 window.
-        # Bot cham tin lien tuc, vong lap co dinh 30s.
-        print(f"[SLEEP] Ngu 30s truoc vong quet tiep theo...")
-        _interruptible_sleep(30)
+        # ── [SLEEP] Ngu giua cac vong quet ──────────────────────────────────
+        # PC: 15s / Cloud: 30s (cloud cham hon, it tai nguyen hon)
+        _loop_sleep = 15 if not IS_CLOUD else 30
+        print(f"[SLEEP] Ngu {_loop_sleep}s truoc vong quet tiep theo...")
+        _interruptible_sleep(_loop_sleep)
 
         # [FIX BUG 2] Check lan 2 SAU KHI THUC DAY — phat hien PC bat len trong luc ngu
         try:
