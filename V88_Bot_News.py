@@ -9296,6 +9296,12 @@ def save_db(db: list, *, retries: int = 3, delay: float = 0.5) -> bool:
 _db_sync_last_ts:  float = 0.0    # throttle cho merge-upload
 _DB_SYNC_MIN_GAP:  float = 10.0   # toi thieu 10s giua 2 lan merge-upload
 
+# [BANDWIDTH OPT] Cloud throttle: chi upload DB len GitLab moi N giay (tren cloud)
+# PC khong bi anh huong. force=True luon bypass.
+# Override qua env: DB_SYNC_THROTTLE_S (default 300 = 5 phut)
+_DB_CLOUD_THROTTLE_S: float = float(os.environ.get("DB_SYNC_THROTTLE_S", "300"))
+_db_cloud_last_upload_ts: float = 0.0  # tracking lan upload cloud gan nhat
+
 
 def gitlab_sync_db(db: list = None, *, force: bool = False):
     """
@@ -9312,9 +9318,20 @@ def gitlab_sync_db(db: list = None, *, force: bool = False):
 
     force=True: bo qua throttle (dung cho 503-handoff, cloud-idle, ...)
     """
-    global _db_sync_last_ts
+    global _db_sync_last_ts, _db_cloud_last_upload_ts
     if not GITLAB_TOKEN:
         return
+
+    # ── [BANDWIDTH OPT] Cloud throttle: skip upload DB neu chua den gio ─
+    # Chi ap dung IS_CLOUD va khi co db reference. force=True luon bypass.
+    if IS_CLOUD and db is not None and not force:
+        _now_throttle = time.time()
+        if _now_throttle - _db_cloud_last_upload_ts < _DB_CLOUD_THROTTLE_S:
+            _remaining = int(_DB_CLOUD_THROTTLE_S - (_now_throttle - _db_cloud_last_upload_ts))
+            # Skip hoan toan (ca DB lau eval blacklist) — tat ca se duoc upload o lan tiep
+            # Khong log de tranh spam; chi hien luc debug
+            return
+    # ─────────────────────────────────────────────────────────────────────
 
     # ── DB: Read-Merge-Write ──────────────────────────────────────────────
     if db is not None and GITLAB_PROJECT_ID:
@@ -9346,6 +9363,8 @@ def gitlab_sync_db(db: list = None, *, force: bool = False):
                     # 5. Upload merged
                     _gitlab_upload_file(DB_FILE, _db_gitlab_name)
                     _db_sync_last_ts = _now
+                    if IS_CLOUD:
+                        _db_cloud_last_upload_ts = _now  # reset cloud throttle timer
                     # Khong can upload lai o cuoi -> return sau eval/blacklist
                     # (fall-through xu ly eval + blacklist phia duoi)
                 else:
@@ -9353,6 +9372,8 @@ def gitlab_sync_db(db: list = None, *, force: bool = False):
                     save_db(db)
                     _gitlab_upload_file(DB_FILE, _db_gitlab_name)
                     _db_sync_last_ts = _now
+                    if IS_CLOUD:
+                        _db_cloud_last_upload_ts = _now  # reset cloud throttle timer
             except Exception as _se:
                 print(f"[DB-SYNC] Loi merge: {_se} — fallback upload local")
                 save_db(db)
