@@ -9737,8 +9737,37 @@ def _db_merge_two(local_db: list, remote_db: list, cutoff_ts: float, now_ts: flo
                 ef_ = FETCH_RANK.get(exist.get('fetch_mode', ''), 0)
                 if rf > ef_:
                     merged[key] = news                      # fetch_mode tot hon
-                elif rf == ef_ and news.get('timestamp', 0) > exist.get('timestamp', 0):
-                    merged[key] = news                      # cung loai -> moi hon
+                elif rf == ef_:
+                    # [CONTENT PROTECT] Uu tien full_content DAI HON truoc —
+                    # tranh Render (truncated 500c) ghi de PC (full content).
+                    _news_clen  = len(news.get('full_content',  '') or '')
+                    _exist_clen = len(exist.get('full_content', '') or '')
+                    if _news_clen > _exist_clen + 50:        # news co content dai hon ro rang
+                        merged[key] = news
+                    elif _exist_clen <= _news_clen + 50:     # content tuong duong -> moi hon thang
+                        if news.get('timestamp', 0) > exist.get('timestamp', 0):
+                            merged[key] = news
+
+    # [FIX CONTENT UPGRADE] Post-merge: neu winner bi truncated nhung
+    # co 1 version khac co full content (dai hon) -> upgrade winner.
+    _all_by_key: dict = {}
+    for _src in (remote_valid + local_valid):
+        _k = _src.get('title', '').lower().strip()
+        if _k not in _all_by_key:
+            _all_by_key[_k] = []
+        _all_by_key[_k].append(_src)
+    for _k, _winner in merged.items():
+        if not _winner.get('_content_truncated'):
+            continue
+        _w_clen = len(_winner.get('full_content', '') or '')
+        for _alt in _all_by_key.get(_k, []):
+            _a_clen = len(_alt.get('full_content', '') or '')
+            if _a_clen > _w_clen + 50 and not _alt.get('_content_truncated'):
+                # Alt co full content that su — upgrade winner
+                _winner['full_content']       = _alt['full_content']
+                _winner['_content_truncated'] = False
+                _winner.pop('_content_full_len', None)
+                break
 
     # [FIX _cached_gather + summary] Post-merge: dam bao _cached_gather va summary
     # 503-handoff khong bi mat khi merge.
@@ -12357,11 +12386,15 @@ def main():
                         # (toi da CLOUD_CONTENT_MAX_CHARS) thay vi full content de
                         # tiet kiem bang thong GitLab upload. PC luu full content.
                         if IS_CLOUD and final_content and len(final_content) > CLOUD_CONTENT_MAX_CHARS:
+                            # Truncate + cat tai ranh tu (tranh cat giua tu)
                             _saved = final_content[:CLOUD_CONTENT_MAX_CHARS].rsplit(' ', 1)[0] + '...'
                             print(f"[CLOUD-SAVE] Truncate content: {len(final_content)} -> {len(_saved)} chars (max={CLOUD_CONTENT_MAX_CHARS})")
-                            update_dict['full_content'] = _saved
+                            update_dict['full_content']       = _saved
+                            update_dict['_content_truncated'] = True   # Flag: PC co the upgrade neu can
+                            update_dict['_content_full_len']  = len(final_content)  # Luu do dai goc
                         else:
-                            update_dict['full_content'] = final_content
+                            update_dict['full_content']       = final_content
+                            update_dict['_content_truncated'] = False  # Ro rang: khong truncate
                     else:
                         # grounded_content rong: AI khong tim thay bai hoac title_only
                         # full_content de trong — khong ghi de placeholder title cu
