@@ -9919,9 +9919,12 @@ def _db_merge_two(local_db: list, remote_db: list, cutoff_ts: float, now_ts: flo
         if _src.get('_cached_gather') and not _winner.get('_cached_gather'):
             _winner['_cached_gather'] = _src['_cached_gather']
         # Copy summary 503-handoff cung tu version co _cached_gather (de PC biet)
+        # [FIX] Chi copy khi winner CHUA DONE — neu da DONE thi AI da co summary
+        # that su, KHONG duoc ghi de bang "Cloud 503 — cho PC xu ly".
         if (_src.get('_cached_gather')
                 and 'Cloud 503' in _src.get('summary', '')
-                and 'Cloud 503' not in _winner.get('summary', '')):
+                and 'Cloud 503' not in _winner.get('summary', '')
+                and _winner.get('status') != 'DONE'):
             _winner['summary'] = _src['summary']
 
     return sorted(merged.values(), key=lambda x: x.get('timestamp', 0), reverse=True)
