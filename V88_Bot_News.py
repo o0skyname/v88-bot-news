@@ -6774,6 +6774,25 @@ def _gemini_gather_via_search_tool(title: str, current_timestamp=None) -> dict:
                 ))
             )
 
+            # [PROXY-AWARE] FAILED_PRECONDITION (400) "User location is not supported"
+            # qua CF Worker proxy: loi TAM THOI cua PROXY (IP CF thay doi / CF gap su co),
+            # KHONG phai loi vinh vien cua key — xoay key khac de thu lai (moi key
+            # dung connection moi qua CF co the ra IP khac). Nhat quan voi call_gemini_sdk.
+            _is_location_precondition = (
+                "failed_precondition" in _err_str
+                or "user location is not supported" in _err_str
+                or "location is not supported for the api" in _err_str
+            )
+            _has_proxy = bool(GEMINI_PROXY_URL) and IS_CLOUD
+
+            if _is_location_precondition and _has_proxy and _key_attempt < _max_key_attempts - 1:
+                # Qua proxy: xoay key de thu lai (khong set global block)
+                print(f"[GEMINI-SEARCH] K{key_idx+1} LOCATION BLOCK qua proxy "
+                      f"— co the CF gap su co tam thoi, xoay sang key tiep theo "
+                      f"({_key_attempt+1}/{_max_key_attempts})...")
+                _interruptible_sleep(3)
+                continue
+
             if _is_auth_err and _key_attempt < _max_key_attempts - 1:
                 # Loai key nay khoi vong xoay hom nay (giong _auth_blacklist o
                 # call_gemini_priority) roi xoay sang key du phong khac —
@@ -6787,7 +6806,7 @@ def _gemini_gather_via_search_tool(title: str, current_timestamp=None) -> dict:
                       f"({_key_attempt+1}/{_max_key_attempts})...")
                 continue   # thu voi key tiep theo (giu nguyen sources_collected/queries_tried)
 
-            # Loi khac (khong phai auth), hoac auth nhung da het key de xoay —
+            # Loi khac (khong phai auth/location), hoac da het key de xoay —
             # dung lai voi nhung gi da gom duoc, giu nguyen hanh vi cu.
             print(f"[GEMINI-SEARCH] Loi trong vong lap tool-calling: {type(e).__name__}: {e} "
                   f"— dung voi {len(sources_collected)} nguon da gom duoc (neu co).")
