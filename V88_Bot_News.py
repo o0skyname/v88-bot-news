@@ -11267,7 +11267,7 @@ def main():
     # Moi vong lap chinh phai cap nhat _main_loop_heartbeat trong toi da MAIN_WATCHDOG_TIMEOUT giay.
     # Neu khong — watchdog in canh bao va tat process de alwaysdata tu dong restart.
     _main_loop_heartbeat = [time.time()]   # list de co the ghi tu thread khac
-    MAIN_WATCHDOG_TIMEOUT = 600            # 10 phut: main loop cham nhat mat 240s/tin + buffer
+    MAIN_WATCHDOG_TIMEOUT = 1800           # 30 phut: du cho cac tac vu nang nhat (Gemini, Tavily, cleanup...)
 
     if IS_CLOUD:
         import threading as _wdth
