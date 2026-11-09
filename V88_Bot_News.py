@@ -2651,30 +2651,75 @@ def _extractive_compress(text: str, max_chars: int = MAX_CONTENT_CHARS) -> str:
 
 def _classify_news_weight(title: str, gathered_text: str) -> str:
     """
-    [AUTO SANDBOX] Phan loai tin theo DO QUAN TRONG de quyet dinh co dua Gemini
-    vao SANDBOX Code Execution hay khong, thay vi bat/tat sandbox mot cach co
-    dinh cho moi tin nhu truoc:
+    [AUTO SANDBOX v3 - 3-TIER] Phan loai tin de quyet dinh mode cham diem:
 
-      - "heavy" (mac dinh — bat cu tin nao co du lieu Buoc 1) -> BAT sandbox:
-        AI duoc toan quyen tu viet & chay code de doi chieu so lieu, tinh %
-        lech du bao/thuc te truoc khi chot diem.
-      - "light" (NGOAI LE — chi khi Buoc 1 hoan toan khong gom duoc gi, hoac
-        gathered_text qua ngan < 80 chars, tuc la title_only) -> TAT sandbox,
-        bat thinking de bu lai viec khong co du lieu.
+      - "light"  : Khong co du lieu (title_only / gathered_text < 80c)
+                   -> THINKING (nhanh, tiet kiem, du cho tin khong co so lieu)
 
-    [UU TIEN SANDBOX v2 - 2026-07] Mac dinh la sandbox (heavy) cho moi tin co
-    gathered_text du lieu. Truoc day co phan loai phuc tap theo keyword + % +
-    do dai, khien nhieu tin bi giu lai o "light" va bo qua sandbox. Gio don
-    gian hoa: neu Buoc 1 (Tavily) gom duoc bat cu gi (>= 80 chars), luon dung
-    sandbox de dam bao Gemini co cong cu tinh toan khi cham tin — du la tin
-    macro nang do hay tin thuong thuong. Chi dung thinking khi THUC SU khong
-    co gi de cham (title_only hoac Tavily that bai hoan toan).
+      - "medium" : Co du lieu nhung KHONG co so lieu / keyword quan trong
+                   -> THINKING (tin dinh tinh, binh luan, phan tich vi mo khong so)
+                   Tiet kiem sandbox cho cac tin chi can ly luan, khong can tinh toan.
+
+      - "heavy"  : Co du lieu VA co so lieu hoac keyword kinh te/vi mo quan trong
+                   -> SANDBOX Code Execution (AI tu viet code doi chieu, tinh %)
+                   Chi dung khi THUC SU can cong cu tinh toan de cham diem chinh xac.
+
+    Phan loai "heavy" khi title/gathered_text co:
+      1. So lieu thuc: XX.X%, XX.Xbp, XX.X (gia tri thap phan), $XX.X
+      2. Keyword macro quan trong (Fed/FOMC/CPI/NFP/GDP/yield/tariff/war...)
     """
-    # Khong co du lieu Buoc 1 (title_only / Tavily that bai) -> light
+    # --- Tier 1: Light (title_only / khong co du lieu) ---
     if not gathered_text or len(gathered_text.strip()) < 80:
         return "light"
-    # Co du lieu -> luon dung sandbox (heavy)
-    return "heavy"
+
+    # --- Tier 2/3: Phan loai heavy vs medium ---
+    # Gom ca title lan gathered_text de scan
+    _scan_text = (title + " " + gathered_text).lower()
+
+    # [1] Kiem tra so lieu thuc (regex):
+    #   - XX.X% hoac XX%
+    #   - $XX.X (gia tri dollar)
+    #   - XXbp / XXbps (basis points)
+    #   - So thap phan >= 2 chu so (XX.X) thuong xuat hien trong kinh te
+    _has_numbers = bool(re.search(
+        r'\d+\.?\d*\s*%'          # XX% hoac XX.X%
+        r'|\$\s*\d+\.?\d*'        # $XX.X
+        r'|\d+\s*b\.?p\.?s?'      # XXbp / XXbps
+        r'|\d{1,3}\.\d{1,2}', # XX.X (so thap phan ngan — CPI: 3.2, yield: 4.35...)
+        _scan_text
+    ))
+
+    if _has_numbers:
+        return "heavy"
+
+    # [2] Kiem tra keyword macro/vi mo quan trong can tinh toan
+    _HEAVY_KEYWORDS_TIER3 = [
+        # Fed / ngan hang trung uong / lai suat
+        'fed ', 'federal reserve', 'fomc', 'central bank', 'ecb', 'boj', 'boe',
+        'rate cut', 'rate hike', 'rate decision', 'interest rate',
+        'monetary policy', 'hawkish', 'dovish', 'tapering', 'quantitative',
+        # Du lieu kinh te cot loi (chi can xuat hien la co so lieu di kem)
+        'cpi', 'ppi', 'pce', 'nfp', 'nonfarm payroll', 'payroll',
+        'gdp', 'unemployment', 'jobless claims', 'initial claims',
+        'retail sales', 'pmi', 'ism', 'trade balance', 'current account',
+        'inflation', 'deflation', 'core inflation',
+        # Trai phieu / USD / hang hoa
+        'treasury yield', 'bond yield', '10-year', '2-year', 'yield curve',
+        'dxy', 'dollar index',
+        'crude oil', 'wti', 'brent', 'opec',
+        # Thue quan / thuong mai (anh huong truc tiep den gia vang)
+        'tariff', 'trade war', 'trade deal', 'sanctions', 'export ban',
+        # Khung hoang / dia chinh tri nghiem trong
+        'recession', 'default', 'bailout', 'bank run', 'financial crisis',
+        'invasion', 'war', 'ceasefire', 'nuclear', 'military strike',
+    ]
+
+    for kw in _HEAVY_KEYWORDS_TIER3:
+        if kw in _scan_text:
+            return "heavy"
+
+    # Khong co so lieu va khong co keyword nang -> medium (thinking du)
+    return "medium"
 
 
 def _reduce_content_by_pct(text: str, reduction_pct: int, min_chars: int = 600) -> str:
@@ -8151,9 +8196,13 @@ def call_gemini_priority(title, content, fetch_mode, db=None, current_timestamp=
     # (tin thuong/title_only) -> TAT sandbox va luon dung THINKING de bu lai
     # (xem bien _use_sandbox_this_call trong vong retry ben duoi).
     _news_weight = _classify_news_weight(title, _gathered_text)
+    _weight_desc = {
+        "heavy":  "co so lieu/keyword macro -> SANDBOX Code Execution",
+        "medium": "co text nhung khong so lieu -> THINKING (tiet kiem)",
+        "light":  "title_only -> THINKING",
+    }.get(_news_weight, _news_weight)
     print(f"[NEWS-WEIGHT] Phan loai: {_news_weight.upper()} "
-          f"(gathered_len={len(_gathered_text)}c) — "
-          f"{'se dung SANDBOX Code Execution' if _news_weight != 'light' else 'tin LIGHT: dung THINKING thay sandbox'}")
+          f"(gathered_len={len(_gathered_text)}c) — {_weight_desc}")
 
     # Scale MAX_RETRIES theo so key thuc te.
     # [FIX] Tang them buffer = n_keys // 2 de bu cho cac attempt bi "an" boi
@@ -8341,7 +8390,9 @@ def call_gemini_priority(title, content, fetch_mode, db=None, current_timestamp=
             #     (AI tu viet Python doi chieu so lieu, tinh impact, chot diem)
             #   - Con lai (tool khong kha dung O HE THONG, HOAC tin ro rang la "light")
             #     -> TAT sandbox, LUON LUON bat thinking de bu lai.
-            _use_sandbox_this_call = (grounding_ok and (_news_weight != "light")
+            # [v3] Chi "heavy" (co so lieu/keyword macro) moi dung sandbox.
+            # "medium" (co text nhung khong so lieu) dung thinking — tiet kiem va du nhanh.
+            _use_sandbox_this_call = (grounding_ok and (_news_weight == "heavy")
                                        and not _sandbox_disabled)
             # [FIX DYNAMIC THINKING] thinking_budget != 0 nghia la thinking DANG
             # BAT — bao gom ca budget co dinh (> 0, tu env override) LAN dynamic
