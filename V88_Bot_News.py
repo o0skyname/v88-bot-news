@@ -1807,6 +1807,13 @@ GEMINI_MODEL_FALLBACK = os.environ.get(
     "GEMINI_MODEL_FALLBACK", "models/gemini-3.5-flash-lite"
 ).strip()
 
+# --- [SANDBOX TOGGLE] Bat/tat Code Execution toan cuc ---
+# True  = cho phep sandbox Code Execution (heavy news chay code Python de tinh toan)
+# False = tat sandbox hoan toan, LUON dung Thinking (nhanh, it timeout, du chinh xac)
+# Override qua env var: ENABLE_SANDBOX=true / ENABLE_SANDBOX=false
+# Mac dinh: False (thinking chuan, tranh 524 timeout CF Worker tren cloud)
+ENABLE_SANDBOX: bool = os.environ.get("ENABLE_SANDBOX", "false").strip().lower() == "true"
+
 # --- [CLOUD FIX] DB_FILE va PATH_EVAL_HISTORY ---
 # alwaysdata.com free tier: thu muc hien tai co the read-only hoac bi reset.
 # /tmp luon co quyen ghi tren Linux (ephemeral, reset khi restart) — an toan
@@ -8392,7 +8399,10 @@ def call_gemini_priority(title, content, fetch_mode, db=None, current_timestamp=
             #     -> TAT sandbox, LUON LUON bat thinking de bu lai.
             # [v3] Chi "heavy" (co so lieu/keyword macro) moi dung sandbox.
             # "medium" (co text nhung khong so lieu) dung thinking — tiet kiem va du nhanh.
-            _use_sandbox_this_call = (grounding_ok and (_news_weight == "heavy")
+            # [SANDBOX TOGGLE] ENABLE_SANDBOX=False -> tat sandbox hoan toan (thinking cho moi tin)
+            _use_sandbox_this_call = (ENABLE_SANDBOX
+                                       and grounding_ok
+                                       and (_news_weight == "heavy")
                                        and not _sandbox_disabled)
             # [FIX DYNAMIC THINKING] thinking_budget != 0 nghia la thinking DANG
             # BAT — bao gom ca budget co dinh (> 0, tu env override) LAN dynamic
