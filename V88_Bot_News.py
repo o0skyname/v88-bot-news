@@ -9185,6 +9185,22 @@ def display(db):
 # Su dung GitLab Files API (PUT = create or update).
 # ============================================================
 
+# [UPLOAD DEDUP] Cache MD5 hash cua tung file da upload len GitLab.
+# Key = gitlab_path (ten file trong repo), Value = md5 hex string.
+# Neu noi dung file khong doi → skip upload → tiet kiem bang thong.
+_gitlab_upload_hash_cache: dict = {}  # {gitlab_path: md5_hex}
+
+import hashlib as _hashlib
+
+def _file_md5(path: str) -> str:
+    """Tinh MD5 cua file, tra ve hex string."""
+    h = _hashlib.md5()
+    with open(path, 'rb') as _f:
+        for chunk in iter(lambda: _f.read(65536), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def _gitlab_upload_file(local_path: str, gitlab_path: str = None) -> bool:
     """
     Upload 1 file len GitLab repository.
@@ -9206,6 +9222,17 @@ def _gitlab_upload_file(local_path: str, gitlab_path: str = None) -> bool:
 
     with open(local_path, 'rb') as f:
         content_b64 = _b64.b64encode(f.read()).decode()
+
+    # [UPLOAD DEDUP] So sanh MD5 voi lan upload truoc — skip neu noi dung khong doi
+    _gpath_key = gitlab_path or os.path.basename(local_path)
+    try:
+        _current_md5 = _file_md5(local_path)
+        _cached_md5  = _gitlab_upload_hash_cache.get(_gpath_key, "")
+        if _current_md5 == _cached_md5:
+            # Noi dung y chang → khong upload, tiet kiem bang thong
+            return True  # Xem nhu thanh cong (du lieu da dong bo truoc do)
+    except Exception:
+        pass  # Loi tinh MD5 → cu upload binh thuong, an toan
 
     url_check = (
         f"{GITLAB_API_BASE}/projects/{urllib.parse.quote(GITLAB_PROJECT_ID, safe='')}/"
@@ -9251,6 +9278,11 @@ def _gitlab_upload_file(local_path: str, gitlab_path: str = None) -> bool:
             )
             if resp.status_code in (200, 201):
                 print(f"[GITLAB] Upload OK ({method}): {gitlab_path} | status={resp.status_code}")
+                # Cap nhat hash cache sau khi upload thanh cong
+                try:
+                    _gitlab_upload_hash_cache[_gpath_key] = _current_md5
+                except Exception:
+                    pass
                 return True
             # Loi 400 reference conflict: re-fetch last_commit_id va thu lai
             if resp.status_code == 400 and 'reference' in resp.text.lower() and _upload_attempt < 2:
