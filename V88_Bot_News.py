@@ -8209,7 +8209,9 @@ def call_gemini_priority(title, content, fetch_mode, db=None, current_timestamp=
     # (xem bien _use_sandbox_this_call trong vong retry ben duoi).
     _news_weight = _classify_news_weight(title, _gathered_text)
     _weight_desc = {
-        "heavy":  "co so lieu/keyword macro -> SANDBOX Code Execution",
+        "heavy":  ("(SANDBOX disabled, dung THINKING thay the)"
+                   if not ENABLE_SANDBOX
+                   else "co so lieu/keyword macro -> SANDBOX Code Execution"),
         "medium": "co text nhung khong so lieu -> THINKING (tiet kiem)",
         "light":  "title_only -> THINKING",
     }.get(_news_weight, _news_weight)
