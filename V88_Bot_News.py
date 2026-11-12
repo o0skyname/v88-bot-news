@@ -1735,6 +1735,11 @@ IS_RENDER         = (BOT_ENV == "RENDER")
 IS_PYTHONANYWHERE = (BOT_ENV == "PYTHONANYWHERE")
 IS_ALWAYSDATA     = (BOT_ENV == "ALWAYSDATA")   # legacy
 IS_CLOUD          = IS_RENDER or IS_PYTHONANYWHERE or IS_ALWAYSDATA
+# [CRON] AlwaysData chay theo cronjob: moi run xu ly toi da CRON_MAX_ITEMS tin
+# trong toi da CRON_MAX_RUNTIME_S giay roi thoat. PC/Render: False (giu nguyen).
+IS_CRON_MODE      = IS_ALWAYSDATA               # True: bot chay 1-shot qua crontab
+CRON_MAX_ITEMS    = 3                            # Toi da so tin cham 1 run
+CRON_MAX_RUNTIME_S = 1800                        # Toi da thoi gian 1 run (30 phut)
 
 # [GOOGLE APPS SCRIPT PROXY - CLOUD ONLY] Uu tien cao nhat cho Google News.
 # Script chay tren Google server -> Google khong block chinh no -> data real-time.
@@ -11205,6 +11210,25 @@ _setup_signal_handlers()
 def main():
     global total_scraped, session_elite, current_task, api_calls
 
+    # ── [CRON MODE] Setup bien kiem soat cron run ───────────────────────────
+    _cron_run_start  = time.time()       # Thoi diem bat dau cron run
+    _cron_items_done = [0]               # So tin da cham thanh cong (mutable list)
+
+    def _cron_should_exit() -> bool:
+        """True neu da du dieu kien thoat cron: het item hoac het thoi gian."""
+        if not IS_CRON_MODE:
+            return False
+        elapsed = time.time() - _cron_run_start
+        if _cron_items_done[0] >= CRON_MAX_ITEMS:
+            print(f"[CRON] Da cham xong {_cron_items_done[0]}/{CRON_MAX_ITEMS} tin "
+                  f"({elapsed:.0f}s) — HOAN THANH, thoat cron.")
+            return True
+        if elapsed >= CRON_MAX_RUNTIME_S:
+            print(f"[CRON] Timeout {elapsed:.0f}s >= {CRON_MAX_RUNTIME_S}s "
+                  f"({_cron_items_done[0]} tin da cham) — het gio, thoat cron.")
+            return True
+        return False
+
     # ── [CLOUD STARTUP LOG] In ro rang de kiem tra tren alwaysdata dashboard ────
     if IS_CLOUD:
         # [CLOUD FIX] Set PYTHONUNBUFFERED runtime (backup, nen set trong env var)
@@ -11233,7 +11257,9 @@ def main():
     # ── [PRIORITY 0] Khoi chay cloud keepalive server TRUOC TIEN ────────────
     # alwaysdata.com yeu cau HTTP server san sang trong vong 60s sau khi deploy.
     # Phai start TRUOC moi logic khac (init DB, scan RSS, Gemini...).
-    _start_cloud_keepalive_server()
+    # [CRON] CronJob KHONG can HTTP server (chay 1-shot, khong co ping).
+    if not IS_CRON_MODE:
+        _start_cloud_keepalive_server()
 
     # ── [PRIORITY 1] Gui heartbeat NGAY LAP TUC khi PC khoi dong ────────────
     # Phai gui truoc moi thu khac (truoc ca cloud_check, init DB, scan RSS...)
@@ -11384,7 +11410,7 @@ def main():
     _main_loop_heartbeat = [time.time()]   # list de co the ghi tu thread khac
     MAIN_WATCHDOG_TIMEOUT = 1800           # 30 phut: du cho cac tac vu nang nhat (Gemini, Tavily, cleanup...)
 
-    if IS_CLOUD:
+    if IS_CLOUD and not IS_CRON_MODE:
         import threading as _wdth
         def _main_watchdog():
             while True:
@@ -11451,11 +11477,19 @@ def main():
     PC_PULL_INTERVAL    = 120   # 2 phut
     _last_pc_pull_ts: float = 0.0
 
+    if IS_CRON_MODE:
+        print(f"[CRON] *** ALWAYSDATA CRONJOB KHOI DONG "
+              f"(max={CRON_MAX_ITEMS} tin, timeout={CRON_MAX_RUNTIME_S}s) ***", flush=True)
+
     while True:
         # [CLOUD OPT] Cap nhat heartbeat dau moi vong lap — watchdog theo doi
         _main_loop_heartbeat[0] = time.time()
         # [FIX BUG 1] Refresh now_ts dau moi vong lap tranh timestamp stale sau nhieu gio chay
         now_ts = time.time()
+
+        # [CRON] Kiem tra dieu kien thoat dau moi vong (het item hoac het gio)
+        if _cron_should_exit():
+            break
 
         # ── [SESSION RESET] Reset counter khi chuyen phien giao dich ────────────
         # total_scraped / session_elite tang lien tuc tu luc khoi dong — khong reset.
@@ -12553,6 +12587,10 @@ def main():
                     _ok_label = "PERM-ERR-OK" if _processing_perm_error else "OK"
                     print(f"[{_ok_label}] [{idx+1}/{batch_size}] diem={res['diem']} "
                           f"mode={actual_mode} elapsed={_gemini_elapsed:.0f}s | {title[:50]}")
+                    # [CRON] Dem so tin da cham thanh cong
+                    if IS_CRON_MODE:
+                        _cron_items_done[0] += 1
+                        print(f"[CRON] Tin DONE: {_cron_items_done[0]}/{CRON_MAX_ITEMS}")
 
                 except Exception as e:
                     import traceback
@@ -12812,10 +12850,17 @@ def main():
             pass
 
         # ── [SLEEP] Ngu giua cac vong quet ──────────────────────────────────
-        # PC: 15s / Cloud: 30s (cloud cham hon, it tai nguyen hon)
-        _loop_sleep = 15 if not IS_CLOUD else 30
-        print(f"[SLEEP] Ngu {_loop_sleep}s truoc vong quet tiep theo...")
-        _interruptible_sleep(_loop_sleep)
+        # PC: 15s / Cloud: 30s / CRON: skip (thoat ngay sau moi vong)
+        if IS_CRON_MODE:
+            # [CRON] Kiem tra exit sau moi vong xu ly (khong ngu giua cac vong)
+            if _cron_should_exit():
+                break
+            # Ngu ngan de tranh busy-loop khi chua du tin
+            _interruptible_sleep(5)
+        else:
+            _loop_sleep = 15 if not IS_CLOUD else 30
+            print(f"[SLEEP] Ngu {_loop_sleep}s truoc vong quet tiep theo...")
+            _interruptible_sleep(_loop_sleep)
 
         # [FIX BUG 2] Check lan 2 SAU KHI THUC DAY — phat hien PC bat len trong luc ngu
         try:
@@ -12824,6 +12869,30 @@ def main():
             raise
         except Exception as _pc_err2:
             print(f"[CLOUD-CHECK] Loi sau sleep: {_pc_err2}")
+
+    # ── [CRON FINAL SYNC] Dong bo du lieu truoc khi cron run ket thuc ────────
+    if IS_CRON_MODE:
+        print("[CRON] *** HOAN THANH CRON RUN — dang dong bo du lieu... ***", flush=True)
+        try:
+            gitlab_sync_db(db, force=True)
+            print("[CRON] DB sync OK", flush=True)
+        except Exception as _cron_db_err:
+            print(f"[CRON] DB sync loi: {_cron_db_err}")
+        try:
+            rpd_save_current()          # model chinh
+            rpd_save_current('lite')    # model du phong
+            print("[CRON] RPD save OK", flush=True)
+        except Exception as _cron_rpd_err:
+            print(f"[CRON] RPD save loi: {_cron_rpd_err}")
+        try:
+            cloud_backup_save(db)
+            print("[CRON] Cloud backup OK", flush=True)
+        except Exception as _cron_bk_err:
+            print(f"[CRON] Cloud backup loi: {_cron_bk_err}")
+        _cron_total = time.time() - _cron_run_start
+        print(f"[CRON] *** CRON RUN KET THUC: {_cron_items_done[0]} tin "
+              f"| {_cron_total:.0f}s ***", flush=True)
+        return   # main() ket thuc — _immortal_run() se thoat (khong loop lai)
 
 
 def _immortal_run():
@@ -12875,6 +12944,10 @@ def _immortal_run():
         try:
             main()
             # main() thoat binh thuong (chi xay ra trong TEST_MODE hoac shutdown chu dong)
+            # [CRON] IS_CRON_MODE: main() return sau 1 cron run — khong restart
+            if IS_CRON_MODE:
+                print(f"[IMMORTAL] IS_CRON_MODE — cron run xong, thoat process.", flush=True)
+                return   # Thoat han, KHONG chay lai
             print(f"[IMMORTAL] main() ket thuc binh thuong — bot thoat.", flush=True)
             break   # Thoat vong lap bat tu
 
