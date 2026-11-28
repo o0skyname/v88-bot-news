@@ -1672,7 +1672,7 @@ elif TAVILY_API_KEYS and not GROQ_API_KEYS:
 # --- GitLab config ---
 GITLAB_TOKEN      = os.environ.get("GITLAB_TOKEN", "").strip()
 GITLAB_PROJECT_ID = os.environ.get("GITLAB_PROJECT_ID", "").strip()
-GITLAB_BRANCH     = os.environ.get("GITLAB_BRANCH", "main").strip()
+GITLAB_BRANCH     = os.environ.get("GITLAB_BRANCH", "").strip() or "main"
 GITLAB_API_BASE   = "https://gitlab.com/api/v4"
 
 # --- Cloud (PythonAnywhere / AlwaysData) / Heartbeat config ---
@@ -1805,7 +1805,7 @@ CLOUD_BIND_IP  = os.environ.get("IP", "::").strip()
 #   Model chinh: Gemini 3.8 Flash (quota free tier — kiem tra lai tren AI Studio
 #     sau khi nang cap, vi day la model moi nen han muc co the khac ban truoc):
 #   Co the override bang env var GEMINI_MODEL neu Google doi ten model.
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "models/gemini-3.8-flash").strip()
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "").strip() or "models/gemini-3.8-flash"
 
 # --- [MODEL DU PHONG] ---
 # Khi TAT CA key cua model chinh (GEMINI_MODEL) het slot (RPD exhausted /
@@ -1815,9 +1815,10 @@ GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "models/gemini-3.8-flash").strip()
 #   Model du phong: Gemini 3.5 Flash-Lite (nhanh + re nhat trong dong 3.5,
 #     phu hop lam phao du phong khi model chinh het quota).
 # Co the override bang env var GEMINI_MODEL_FALLBACK neu Google doi ten model.
-GEMINI_MODEL_FALLBACK = os.environ.get(
-    "GEMINI_MODEL_FALLBACK", "models/gemini-3.5-flash-lite"
-).strip()
+GEMINI_MODEL_FALLBACK = (
+    os.environ.get("GEMINI_MODEL_FALLBACK", "").strip()
+    or "models/gemini-3.5-flash-lite"
+)
 
 # --- [SANDBOX TOGGLE] Bat/tat Code Execution toan cuc ---
 # True  = cho phep sandbox Code Execution (heavy news chay code Python de tinh toan)
