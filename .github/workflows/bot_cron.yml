@@ -1,0 +1,106 @@
+name: V88 Bot News CronJob
+
+on:
+  schedule:
+    # Chay moi 15 phut (UTC). Luu y: GitHub Actions free tier co the tre vai phut vao gio cao diem.
+    - cron: '*/15 * * * *'
+  workflow_dispatch: {} # Cho phep bam "Run workflow" thu cong tren GitHub
+
+concurrency:
+  group: v88-bot-news-cron
+  cancel-in-progress: false # Khong cat ngang run cu neu run truoc dang cham do
+
+jobs:
+  run-bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run V88_Bot_News (Cron Mode)
+        env:
+          BOT_ENV: GITHUB
+          TERM: dumb
+          PYTHONUNBUFFERED: '1'
+
+          # GitLab sync & backup
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+          GITLAB_PROJECT_ID: ${{ secrets.GITLAB_PROJECT_ID }}
+          GITLAB_BRANCH: ${{ secrets.GITLAB_BRANCH }}
+
+          # Proxies
+          GOOGLE_SCRIPT_RSS_URL: ${{ secrets.GOOGLE_SCRIPT_RSS_URL }}
+          GEMINI_PROXY_URL: ${{ secrets.GEMINI_PROXY_URL }}
+
+          # Optional settings
+          ENABLE_SANDBOX: ${{ secrets.ENABLE_SANDBOX }}
+          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
+
+          # Gemini API keys (ho tro toi da 30 key, key trong se tu dong bo qua)
+          GEMINI_KEY_1: ${{ secrets.GEMINI_KEY_1 }}
+          GEMINI_KEY_2: ${{ secrets.GEMINI_KEY_2 }}
+          GEMINI_KEY_3: ${{ secrets.GEMINI_KEY_3 }}
+          GEMINI_KEY_4: ${{ secrets.GEMINI_KEY_4 }}
+          GEMINI_KEY_5: ${{ secrets.GEMINI_KEY_5 }}
+          GEMINI_KEY_6: ${{ secrets.GEMINI_KEY_6 }}
+          GEMINI_KEY_7: ${{ secrets.GEMINI_KEY_7 }}
+          GEMINI_KEY_8: ${{ secrets.GEMINI_KEY_8 }}
+          GEMINI_KEY_9: ${{ secrets.GEMINI_KEY_9 }}
+          GEMINI_KEY_10: ${{ secrets.GEMINI_KEY_10 }}
+          GEMINI_KEY_11: ${{ secrets.GEMINI_KEY_11 }}
+          GEMINI_KEY_12: ${{ secrets.GEMINI_KEY_12 }}
+          GEMINI_KEY_13: ${{ secrets.GEMINI_KEY_13 }}
+          GEMINI_KEY_14: ${{ secrets.GEMINI_KEY_14 }}
+          GEMINI_KEY_15: ${{ secrets.GEMINI_KEY_15 }}
+          GEMINI_KEY_16: ${{ secrets.GEMINI_KEY_16 }}
+          GEMINI_KEY_17: ${{ secrets.GEMINI_KEY_17 }}
+          GEMINI_KEY_18: ${{ secrets.GEMINI_KEY_18 }}
+          GEMINI_KEY_19: ${{ secrets.GEMINI_KEY_19 }}
+          GEMINI_KEY_20: ${{ secrets.GEMINI_KEY_20 }}
+          GEMINI_KEY_21: ${{ secrets.GEMINI_KEY_21 }}
+          GEMINI_KEY_22: ${{ secrets.GEMINI_KEY_22 }}
+          GEMINI_KEY_23: ${{ secrets.GEMINI_KEY_23 }}
+          GEMINI_KEY_24: ${{ secrets.GEMINI_KEY_24 }}
+          GEMINI_KEY_25: ${{ secrets.GEMINI_KEY_25 }}
+          GEMINI_KEY_26: ${{ secrets.GEMINI_KEY_26 }}
+          GEMINI_KEY_27: ${{ secrets.GEMINI_KEY_27 }}
+          GEMINI_KEY_28: ${{ secrets.GEMINI_KEY_28 }}
+          GEMINI_KEY_29: ${{ secrets.GEMINI_KEY_29 }}
+          GEMINI_KEY_30: ${{ secrets.GEMINI_KEY_30 }}
+
+          # Tavily API keys (ho tro toi da 20 key, key trong se tu dong bo qua)
+          TAVILY_KEY_1: ${{ secrets.TAVILY_KEY_1 }}
+          TAVILY_KEY_2: ${{ secrets.TAVILY_KEY_2 }}
+          TAVILY_KEY_3: ${{ secrets.TAVILY_KEY_3 }}
+          TAVILY_KEY_4: ${{ secrets.TAVILY_KEY_4 }}
+          TAVILY_KEY_5: ${{ secrets.TAVILY_KEY_5 }}
+          TAVILY_KEY_6: ${{ secrets.TAVILY_KEY_6 }}
+          TAVILY_KEY_7: ${{ secrets.TAVILY_KEY_7 }}
+          TAVILY_KEY_8: ${{ secrets.TAVILY_KEY_8 }}
+          TAVILY_KEY_9: ${{ secrets.TAVILY_KEY_9 }}
+          TAVILY_KEY_10: ${{ secrets.TAVILY_KEY_10 }}
+          TAVILY_KEY_11: ${{ secrets.TAVILY_KEY_11 }}
+          TAVILY_KEY_12: ${{ secrets.TAVILY_KEY_12 }}
+          TAVILY_KEY_13: ${{ secrets.TAVILY_KEY_13 }}
+          TAVILY_KEY_14: ${{ secrets.TAVILY_KEY_14 }}
+          TAVILY_KEY_15: ${{ secrets.TAVILY_KEY_15 }}
+          TAVILY_KEY_16: ${{ secrets.TAVILY_KEY_16 }}
+          TAVILY_KEY_17: ${{ secrets.TAVILY_KEY_17 }}
+          TAVILY_KEY_18: ${{ secrets.TAVILY_KEY_18 }}
+          TAVILY_KEY_19: ${{ secrets.TAVILY_KEY_19 }}
+          TAVILY_KEY_20: ${{ secrets.TAVILY_KEY_20 }}
+
+        run: python V88_Bot_News.py

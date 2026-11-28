@@ -1692,20 +1692,25 @@ CLOUD_APP_URL = PYTHONANYWHERE_APP_URL or ALWAYSDATA_APP_URL
 
 # --- [NHAN DANG MOI TRUONG CHAY] ---
 # BOT_ENV = "PC"             : chay tren may tinh ca nhan (Windows/Linux)
-# BOT_ENV = "RENDER"         : chay tren render.com (cloud chinh hien tai)
+# BOT_ENV = "RENDER"         : chay tren render.com
 # BOT_ENV = "PYTHONANYWHERE" : chay tren pythonanywhere.com
 # BOT_ENV = "ALWAYSDATA"     : (legacy) chay tren alwaysdata.com
+# BOT_ENV = "GITHUB"         : chay tren GitHub Actions (cronjob)
 #
 # [AUTO-DETECT] Thu tu uu tien:
 #   1. Env var BOT_ENV dat tuong minh -> dung gia tri do
-#   2. Render tu dong set env RENDER=true -> "RENDER"
-#   3. PythonAnywhere tu dong set PYTHONANYWHERE_SITE -> "PYTHONANYWHERE"
-#   4. Windows -> "PC"
-#   5. Linux/Mac khac -> "RENDER" (cloud mac dinh)
+#   2. GitHub Actions tu dong set GITHUB_ACTIONS=true -> "GITHUB"
+#   3. Render tu dong set env RENDER=true -> "RENDER"
+#   4. PythonAnywhere tu dong set PYTHONANYWHERE_SITE -> "PYTHONANYWHERE"
+#   5. Windows -> "PC"
+#   6. Linux/Mac khac -> "RENDER" (cloud mac dinh)
 import platform as _platform_detect
 _BOT_ENV_RAW = os.environ.get("BOT_ENV", "").strip().upper()
 if _BOT_ENV_RAW:
     BOT_ENV = _BOT_ENV_RAW
+elif os.environ.get("GITHUB_ACTIONS", "").strip().lower() == "true":
+    BOT_ENV = "GITHUB"
+    print("[CONFIG] BOT_ENV chua dat → tu dong phat hien: GITHUB (GitHub Actions)")
 elif os.environ.get("RENDER", "").strip():
     BOT_ENV = "RENDER"
     print(f"[CONFIG] BOT_ENV chua dat → tu dong phat hien: RENDER "
@@ -1722,22 +1727,24 @@ else:
     print(f"[CONFIG] BOT_ENV chua dat → tu dong phat hien: RENDER "
           f"(HeDieuHanh={_platform_detect.system()}) — neu dang chay PC Linux, "
           f"hay dat BOT_ENV=PC trong environment.")
-if BOT_ENV not in ("PC", "RENDER", "PYTHONANYWHERE", "ALWAYSDATA"):
+if BOT_ENV not in ("PC", "RENDER", "PYTHONANYWHERE", "ALWAYSDATA", "GITHUB"):
     print(f"[CONFIG] CANH BAO: BOT_ENV='{BOT_ENV}' khong hop le "
-          f"(chi PC/RENDER/PYTHONANYWHERE/ALWAYSDATA) — coi nhu 'PC'.")
+          f"(chi PC/RENDER/PYTHONANYWHERE/ALWAYSDATA/GITHUB) — coi nhu 'PC'.")
     BOT_ENV = "PC"
 print(f"[CONFIG] BOT_ENV = {BOT_ENV}")
 
 # [AUTO - CLOUD PLATFORM HELPER] IS_CLOUD dung cho toan bo logic "luon bat"
 # (self-heal, GitLab sync, idle-khi-PC-dang-chay, RSS scan-interval gate...).
-# RENDER = cloud chinh; PYTHONANYWHERE/ALWAYSDATA giu lai de tuong thich nguoc.
+# RENDER/GITHUB = cloud chinh; PYTHONANYWHERE/ALWAYSDATA giu lai de tuong thich nguoc.
 IS_RENDER         = (BOT_ENV == "RENDER")
 IS_PYTHONANYWHERE = (BOT_ENV == "PYTHONANYWHERE")
 IS_ALWAYSDATA     = (BOT_ENV == "ALWAYSDATA")   # legacy
-IS_CLOUD          = IS_RENDER or IS_PYTHONANYWHERE or IS_ALWAYSDATA
-# [CRON] AlwaysData chay theo cronjob: moi run xu ly toi da CRON_MAX_ITEMS tin
-# trong toi da CRON_MAX_RUNTIME_S giay roi thoat. PC/Render: False (giu nguyen).
-IS_CRON_MODE      = IS_ALWAYSDATA               # True: bot chay 1-shot qua crontab
+IS_GITHUB         = (BOT_ENV == "GITHUB")
+IS_CLOUD          = IS_RENDER or IS_PYTHONANYWHERE or IS_ALWAYSDATA or IS_GITHUB
+# [CRON] AlwaysData / GitHub Actions chay theo cronjob: moi run xu ly toi da
+# CRON_MAX_ITEMS tin trong toi da CRON_MAX_RUNTIME_S giay roi thoat.
+# PC/Render: False (giu nguyen).
+IS_CRON_MODE      = IS_ALWAYSDATA or IS_GITHUB   # True: bot chay 1-shot qua cron
 CRON_MAX_ITEMS    = 3                            # Toi da so tin cham 1 run
 CRON_MAX_RUNTIME_S = 1800                        # Toi da thoi gian 1 run (30 phut)
 
@@ -4057,7 +4064,7 @@ def _rpd_file_path(date_str: str = None, tag: str = "") -> str:
     # [FIX] Truoc day check == "RENDER" cung, nen sau khi go bo Render (BOT_ENV
     # gio chi con PC/ALWAYSDATA) dieu kien nay khong bao gio dung nua — sua
     # lai thanh "!= PC" de tiep tuc dung /tmp/ tren alwaysdata nhu du dinh.
-    if os.environ.get("BOT_ENV", "PC").upper() != "PC":
+    if BOT_ENV != "PC":
         return "/tmp/" + base
     return base
 
@@ -4074,7 +4081,7 @@ def _rpd_cleanup_old_files():
     today = _rpd_today_str()
     # Cloud (alwaysdata): file o /tmp/; PC: file o thu muc hien tai
     # [FIX] Cung loi == "RENDER" nhu tren — sua thanh "!= PC"
-    search_dirs = ["/tmp"] if os.environ.get("BOT_ENV", "PC").upper() != "PC" else ["."]
+    search_dirs = ["/tmp"] if BOT_ENV != "PC" else ["."]
     for d in search_dirs:
         try:
             for fname in os.listdir(d):
@@ -10351,6 +10358,10 @@ def cloud_check_and_maybe_idle():
         return
 
     # Heartbeat khong co -> PC tat hoac chua bat
+    if IS_CRON_MODE:
+        print("[CLOUD-CHECK] PC KHONG CHAY — cron mode tiep tuc ngay.")
+        return
+
     # Doi toi da CLOUD_IDLE_SLEEP giay, check lai moi 15s de phat hien PC bat len som
     print(f"[CLOUD-CHECK] PC KHONG CHAY — cho toi da {CLOUD_IDLE_SLEEP}s "
           f"(chunk 15s) xem PC co bat len khong...")
@@ -11213,17 +11224,22 @@ def main():
     global total_scraped, session_elite, current_task, api_calls
 
     # ── [CRON MODE] Setup bien kiem soat cron run ───────────────────────────
-    _cron_run_start  = time.time()       # Thoi diem bat dau cron run
-    _cron_items_done = [0]               # So tin da cham thanh cong (mutable list)
+    _cron_run_start     = time.time()    # Thoi diem bat dau cron run
+    _cron_items_done    = [0]            # So tin da cham thanh cong (mutable list)
+    _cron_score_attempts = [0]           # Tong so lan thu cham (tranh loop khi loi lien tuc)
 
     def _cron_should_exit() -> bool:
-        """True neu da du dieu kien thoat cron: het item hoac het thoi gian."""
+        """True neu da du dieu kien thoat cron: het item, qua so lan thu, hoac het thoi gian."""
         if not IS_CRON_MODE:
             return False
         elapsed = time.time() - _cron_run_start
         if _cron_items_done[0] >= CRON_MAX_ITEMS:
             print(f"[CRON] Da cham xong {_cron_items_done[0]}/{CRON_MAX_ITEMS} tin "
                   f"({elapsed:.0f}s) — HOAN THANH, thoat cron.")
+            return True
+        if _cron_score_attempts[0] >= CRON_MAX_ITEMS * 2:
+            print(f"[CRON] Da thu {_cron_score_attempts[0]} lan "
+                  f"({_cron_items_done[0]} DONE, {elapsed:.0f}s) — dung de tranh loop.")
             return True
         if elapsed >= CRON_MAX_RUNTIME_S:
             print(f"[CRON] Timeout {elapsed:.0f}s >= {CRON_MAX_RUNTIME_S}s "
@@ -11480,7 +11496,7 @@ def main():
     _last_pc_pull_ts: float = 0.0
 
     if IS_CRON_MODE:
-        print(f"[CRON] *** ALWAYSDATA CRONJOB KHOI DONG "
+        print(f"[CRON] *** {BOT_ENV} CRONJOB KHOI DONG "
               f"(max={CRON_MAX_ITEMS} tin, timeout={CRON_MAX_RUNTIME_S}s) ***", flush=True)
 
     while True:
@@ -11539,6 +11555,9 @@ def main():
                 except Exception as _rpd_idle_err:
                     print(f"[RPD-IDLE-SYNC] Loi: {_rpd_idle_err}")
                 display(db)
+                if IS_CRON_MODE:
+                    print("[CRON] PC dang chay — thoat cron run ngay (khong idle).", flush=True)
+                    break
                 _interruptible_sleep(30)
                 continue
 
@@ -12265,6 +12284,8 @@ def main():
         # o tren). Claim ca batch 1 lan (khong claim tung tin rieng le) de
         # giam so lan goi GitLab API.
         _batch_titles = [db[i]['title'] for i in _active_queue[:batch_size]]
+        if IS_CRON_MODE and batch_size > 0:
+            _cron_score_attempts[0] += 1
         if _batch_titles:
             try:
                 _claims_now = pull_processing_claims()
@@ -12857,6 +12878,9 @@ def main():
             # [CRON] Kiem tra exit sau moi vong xu ly (khong ngu giua cac vong)
             if _cron_should_exit():
                 break
+            if batch_size == 0:
+                print("[CRON] Khong con tin can cham (queue trong / pause) — thoat cron run ngay.", flush=True)
+                break
             # Ngu ngan de tranh busy-loop khi chua du tin
             _interruptible_sleep(5)
         else:
@@ -12930,7 +12954,7 @@ def _immortal_run():
     _fast_crash_streak = 0              # So lan fast-crash lien tiep
     _total_crashes = 0
 
-    _bot_env = os.environ.get('BOT_ENV', 'PC').upper()
+    _bot_env = BOT_ENV
     print(f"\n{'='*65}", flush=True)
     print(f"[IMMORTAL] Bot bat tu khoi dong — env={_bot_env}", flush=True)
     print(f"[IMMORTAL] Anti crash-loop: max {MAX_CRASHES_IN_WINDOW} crash/{CRASH_WINDOW_S}s", flush=True)
