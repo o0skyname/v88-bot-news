@@ -2,8 +2,8 @@ name: V88 Bot News CronJob
 
 on:
   schedule:
-    # Chay moi 15 phut (UTC). Luu y: GitHub Actions free tier co the tre vai phut vao gio cao diem.
-    - cron: '*/15 * * * *'
+    # Chay moi 15 phut o phut le (:07, :22, :37, :52 UTC) de ne gio cao diem :00/:15/:30/:45 cua GitHub Actions.
+    - cron: '7,22,37,52 * * * *'
   workflow_dispatch: {} # Cho phep bam "Run workflow" thu cong tren GitHub
 
 concurrency:
