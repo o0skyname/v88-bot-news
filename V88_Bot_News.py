@@ -1745,8 +1745,8 @@ IS_CLOUD          = IS_RENDER or IS_PYTHONANYWHERE or IS_ALWAYSDATA or IS_GITHUB
 # CRON_MAX_ITEMS tin trong toi da CRON_MAX_RUNTIME_S giay roi thoat.
 # PC/Render: False (giu nguyen).
 IS_CRON_MODE      = IS_ALWAYSDATA or IS_GITHUB   # True: bot chay 1-shot qua cron
-CRON_MAX_ITEMS    = 3                            # Toi da so tin cham 1 run
-CRON_MAX_RUNTIME_S = 1800                        # Toi da thoi gian 1 run (30 phut)
+CRON_MAX_ITEMS    = int(os.environ.get("CRON_MAX_ITEMS", "").strip() or "3")       # Toi da so tin cham 1 run
+CRON_MAX_RUNTIME_S = int(os.environ.get("CRON_MAX_RUNTIME_S", "").strip() or "1800")  # Toi da thoi gian 1 run (30 phut)
 
 # [GOOGLE APPS SCRIPT PROXY - CLOUD ONLY] Uu tien cao nhat cho Google News.
 # Script chay tren Google server -> Google khong block chinh no -> data real-time.

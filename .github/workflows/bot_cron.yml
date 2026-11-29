@@ -48,6 +48,8 @@ jobs:
           # Optional settings
           ENABLE_SANDBOX: ${{ secrets.ENABLE_SANDBOX }}
           GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
+          CRON_MAX_ITEMS: ${{ vars.CRON_MAX_ITEMS || secrets.CRON_MAX_ITEMS }}
+          CRON_MAX_RUNTIME_S: ${{ vars.CRON_MAX_RUNTIME_S || secrets.CRON_MAX_RUNTIME_S }}
 
           # Gemini API keys (ho tro toi da 30 key, key trong se tu dong bo qua)
           GEMINI_KEY_1: ${{ secrets.GEMINI_KEY_1 }}
