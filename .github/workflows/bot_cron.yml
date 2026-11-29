@@ -45,11 +45,27 @@ jobs:
           GOOGLE_SCRIPT_RSS_URL: ${{ secrets.GOOGLE_SCRIPT_RSS_URL }}
           GEMINI_PROXY_URL: ${{ secrets.GEMINI_PROXY_URL }}
 
-          # Optional settings
-          ENABLE_SANDBOX: ${{ secrets.ENABLE_SANDBOX }}
-          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
+          # Optional settings (auto mac dinh neu de trong)
+          ENABLE_SANDBOX: ${{ vars.ENABLE_SANDBOX || secrets.ENABLE_SANDBOX }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || secrets.GEMINI_MODEL }}
+          GEMINI_MODEL_FALLBACK: ${{ vars.GEMINI_MODEL_FALLBACK || secrets.GEMINI_MODEL_FALLBACK }}
           CRON_MAX_ITEMS: ${{ vars.CRON_MAX_ITEMS || secrets.CRON_MAX_ITEMS }}
           CRON_MAX_RUNTIME_S: ${{ vars.CRON_MAX_RUNTIME_S || secrets.CRON_MAX_RUNTIME_S }}
+          CLOUD_CONTENT_MAX_CHARS: ${{ vars.CLOUD_CONTENT_MAX_CHARS || secrets.CLOUD_CONTENT_MAX_CHARS }}
+
+          # Quiet hours
+          AI_QUIET_HOURS_ENABLED: ${{ vars.AI_QUIET_HOURS_ENABLED || secrets.AI_QUIET_HOURS_ENABLED }}
+          AI_QUIET_START_HOUR_VN: ${{ vars.AI_QUIET_START_HOUR_VN || secrets.AI_QUIET_START_HOUR_VN }}
+          AI_QUIET_END_HOUR_VN: ${{ vars.AI_QUIET_END_HOUR_VN || secrets.AI_QUIET_END_HOUR_VN }}
+
+          # Gemini rate limits
+          GEMINI_RPM_LIMIT: ${{ vars.GEMINI_RPM_LIMIT || secrets.GEMINI_RPM_LIMIT }}
+          GEMINI_RPD_LIMIT: ${{ vars.GEMINI_RPD_LIMIT || secrets.GEMINI_RPD_LIMIT }}
+          GEMINI_TPM_LIMIT: ${{ vars.GEMINI_TPM_LIMIT || secrets.GEMINI_TPM_LIMIT }}
+          GEMINI_RPM_LIMIT_FALLBACK: ${{ vars.GEMINI_RPM_LIMIT_FALLBACK || secrets.GEMINI_RPM_LIMIT_FALLBACK }}
+          GEMINI_RPD_LIMIT_FALLBACK: ${{ vars.GEMINI_RPD_LIMIT_FALLBACK || secrets.GEMINI_RPD_LIMIT_FALLBACK }}
+          GEMINI_TPM_LIMIT_FALLBACK: ${{ vars.GEMINI_TPM_LIMIT_FALLBACK || secrets.GEMINI_TPM_LIMIT_FALLBACK }}
+          GEMINI_MIN_DELAY: ${{ vars.GEMINI_MIN_DELAY || secrets.GEMINI_MIN_DELAY }}
 
           # Gemini API keys (ho tro toi da 30 key, key trong se tu dong bo qua)
           GEMINI_KEY_1: ${{ secrets.GEMINI_KEY_1 }}

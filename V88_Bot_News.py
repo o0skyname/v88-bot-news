@@ -261,9 +261,9 @@ def _vn_today_start_ts() -> float:
 #                              trung voi moc phien A mo cua)
 # Ho tro ca khung gio VUOT NUA DEM (vd start=22 end=7) lan khung THUONG
 # (vd start=2 end=7, khong vuot nua dem) — xem _is_ai_quiet_hours_now().
-AI_QUIET_HOURS_ENABLED = os.environ.get("AI_QUIET_HOURS_ENABLED", "true").strip().lower() in ("1", "true", "yes", "on")
-AI_QUIET_START_HOUR_VN = int(os.environ.get("AI_QUIET_START_HOUR_VN", "2"))
-AI_QUIET_END_HOUR_VN   = int(os.environ.get("AI_QUIET_END_HOUR_VN", "7"))
+AI_QUIET_HOURS_ENABLED = (os.environ.get("AI_QUIET_HOURS_ENABLED", "").strip() or "true").lower() in ("1", "true", "yes", "on")
+AI_QUIET_START_HOUR_VN = int(os.environ.get("AI_QUIET_START_HOUR_VN", "").strip() or "2")
+AI_QUIET_END_HOUR_VN   = int(os.environ.get("AI_QUIET_END_HOUR_VN", "").strip() or "7")
 
 
 def _is_ai_quiet_hours_now() -> bool:
@@ -1918,9 +1918,9 @@ TEST_MODE = False
 #       Voi 10 keys: tong RPD = 200 calls/ngay.
 # Co the override bang env var de linh hoat khi Google thay doi quota:
 #   GEMINI_RPM_LIMIT, GEMINI_RPD_LIMIT, GEMINI_TPM_LIMIT, GEMINI_MIN_DELAY
-RPM_LIMIT = int(os.environ.get("GEMINI_RPM_LIMIT", "5"))      # requests/minute moi key
-RPD_LIMIT = int(os.environ.get("GEMINI_RPD_LIMIT", "20"))     # requests/day moi key
-TPM_LIMIT = int(os.environ.get("GEMINI_TPM_LIMIT", "250000")) # tokens/minute moi key
+RPM_LIMIT = int(os.environ.get("GEMINI_RPM_LIMIT", "").strip() or "5")      # requests/minute moi key
+RPD_LIMIT = int(os.environ.get("GEMINI_RPD_LIMIT", "").strip() or "20")     # requests/day moi key
+TPM_LIMIT = int(os.environ.get("GEMINI_TPM_LIMIT", "").strip() or "250000") # tokens/minute moi key
 
 # --- [GIOI HAN MODEL DU PHONG — Gemini 3.1 Flash Lite] ---
 # Quota free tier cua model du phong (RPM=15 | RPD=500 | TPM=250,000/key) —
@@ -1929,10 +1929,10 @@ TPM_LIMIT = int(os.environ.get("GEMINI_TPM_LIMIT", "250000")) # tokens/minute mo
 # GEMINI_*_FALLBACK — nap tu .env (PC, qua load_dotenv() o tren) hoac tu
 # Environment Variables cua alwaysdata, giong het co che cua model chinh
 # (GEMINI_RPM_LIMIT/GEMINI_RPD_LIMIT/GEMINI_TPM_LIMIT).
-RPM_LIMIT_FALLBACK = int(os.environ.get("GEMINI_RPM_LIMIT_FALLBACK", "15"))      # requests/minute moi key (fallback)
-RPD_LIMIT_FALLBACK = int(os.environ.get("GEMINI_RPD_LIMIT_FALLBACK", "500"))     # requests/day moi key (fallback)
-TPM_LIMIT_FALLBACK = int(os.environ.get("GEMINI_TPM_LIMIT_FALLBACK", "250000"))  # tokens/minute moi key (fallback)
-MIN_DELAY_BETWEEN_CALLS = float(os.environ.get("GEMINI_MIN_DELAY", "6.0"))  # giay giua cac call
+RPM_LIMIT_FALLBACK = int(os.environ.get("GEMINI_RPM_LIMIT_FALLBACK", "").strip() or "15")      # requests/minute moi key (fallback)
+RPD_LIMIT_FALLBACK = int(os.environ.get("GEMINI_RPD_LIMIT_FALLBACK", "").strip() or "500")     # requests/day moi key (fallback)
+TPM_LIMIT_FALLBACK = int(os.environ.get("GEMINI_TPM_LIMIT_FALLBACK", "").strip() or "250000")  # tokens/minute moi key (fallback)
+MIN_DELAY_BETWEEN_CALLS = float(os.environ.get("GEMINI_MIN_DELAY", "").strip() or "6.0")  # giay giua cac call
 
 # --- [GROQ MODEL CONFIG] openai/gpt-oss-120b tren Groq.com ---
 # Groq free tier chinh thuc (console.groq.com/docs/rate-limits, cap nhat 08/2026):
@@ -2117,7 +2117,7 @@ def _interruptible_sleep(seconds: float, chunk: float = 1.0):
 # FETCH_TIMEOUT     : timeout moi request (giay)
 # ============================================================
 MAX_CONTENT_CHARS = 15000  # [V6 FIX] Tang len 15000: tin thuong 8k-15k chars, luu vo tu khong can compress
-CLOUD_CONTENT_MAX_CHARS = int(os.environ.get("CLOUD_CONTENT_MAX_CHARS", "500"))  # [RENDER] Truncate content sau AI cham: chi luu 500 chars tom tat ngan de tiet kiem bang thong GitLab
+CLOUD_CONTENT_MAX_CHARS = int(os.environ.get("CLOUD_CONTENT_MAX_CHARS", "").strip() or "500")  # [RENDER] Truncate content sau AI cham: chi luu 500 chars tom tat ngan de tiet kiem bang thong GitLab
 MAX_RETRY_FETCH   = 2
 FETCH_TIMEOUT     = 15
 
